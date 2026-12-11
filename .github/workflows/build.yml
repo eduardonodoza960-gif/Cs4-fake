@@ -1,0 +1,62 @@
+name: Build Lendarios (Fabric 1.21.4)
+
+# Como usar:
+#  1) Suba o arquivo .zip do projeto (sem extrair) na RAIZ do repositorio.
+#  2) Salve este arquivo como  .github/workflows/build.yml
+#  3) Va na aba Actions -> "Build Lendarios (Fabric 1.21.4)" e o mod compilado
+#     (.jar) aparece em "Artifacts" no final da execucao.
+# O proprio workflow extrai o .zip; voce nao precisa extrair nada.
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar repositorio
+        uses: actions/checkout@v4
+
+      - name: Extrair o .zip do projeto
+        run: |
+          set -e
+          ZIP=$(ls -1 *.zip 2>/dev/null | head -n 1 || true)
+          if [ -z "$ZIP" ]; then
+            echo "::error::Nenhum arquivo .zip encontrado na raiz do repositorio."
+            exit 1
+          fi
+          echo "Usando $ZIP"
+          mkdir -p _proj
+          unzip -q -o "$ZIP" -d _proj
+          # se o zip tiver uma pasta no topo, descobre onde esta o build.gradle
+          BG=$(find _proj -maxdepth 3 -name build.gradle | head -n 1)
+          if [ -z "$BG" ]; then
+            echo "::error::build.gradle nao encontrado dentro do .zip."
+            exit 1
+          fi
+          echo "PROJ_DIR=$(dirname "$BG")" >> "$GITHUB_ENV"
+
+      - name: Instalar Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Instalar Gradle 8.11.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.11.1
+
+      - name: Compilar (remapJar)
+        working-directory: ${{ env.PROJ_DIR }}
+        run: gradle build --no-daemon --stacktrace
+
+      - name: Enviar o mod compilado
+        uses: actions/upload-artifact@v4
+        with:
+          name: lendarios-fabric-1.21.4
+          path: |
+            ${{ env.PROJ_DIR }}/build/libs/*.jar
+            !${{ env.PROJ_DIR }}/build/libs/*-sources.jar
+          if-no-files-found: error
